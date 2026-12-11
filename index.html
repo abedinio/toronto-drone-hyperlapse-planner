@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0f1720" />
+    <meta name="description" content="Plan drone hyperlapse flights over Toronto's 3D buildings: clearance, rules, timing." />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛸</text></svg>" />
+    <title>Toronto Drone Hyperlapse Planner</title>
+  </head>
+  <body>
+    <div id="app">
+      <div id="map"></div>
+
+      <div id="topbar">
+        <form id="search" autocomplete="off">
+          <input id="q" type="search" placeholder="Search address or place" aria-label="Search address or place" />
+          <ul id="results" hidden></ul>
+        </form>
+        <div id="tools" role="toolbar" aria-label="Map click mode">
+          <button data-mode="a" title="Set start point A">A</button>
+          <button data-mode="b" title="Set end point B">B</button>
+          <button data-mode="wp" title="Add waypoint">+WP</button>
+          <button data-mode="pilot" title="Set pilot location">Pilot</button>
+          <button data-mode="info" title="Inspect buildings">ⓘ</button>
+        </div>
+      </div>
+
+      <div id="mapctl">
+        <button id="toggle3d" title="Toggle 2D / 3D">2D</button>
+        <button id="layersBtn" title="Layers" aria-expanded="false">Layers</button>
+        <div id="layers" hidden>
+          <label><input type="checkbox" data-layer="airports" checked /> Airport rings (5.6 km)</label>
+          <label><input type="checkbox" data-layer="heliports" checked /> Heliport rings (1.9 km)</label>
+          <label><input type="checkbox" data-layer="parks" checked /> City parks</label>
+          <label><input type="checkbox" data-layer="hillshade" /> Terrain shading</label>
+          <label><input type="checkbox" data-layer="buildings" checked /> Buildings</label>
+        </div>
+      </div>
+      <div id="legend" aria-label="Building height legend"></div>
+      <div id="hint"></div>
+
+      <section id="sheet" class="half">
+        <button id="grip" aria-label="Expand or collapse panel"><span></span></button>
+        <nav id="tabs" role="tablist">
+          <button role="tab" data-tab="route" aria-selected="true">Route</button>
+          <button role="tab" data-tab="profile">Profile <i id="badgeProfile"></i></button>
+          <button role="tab" data-tab="hyper">Hyperlapse <i id="badgeHyper"></i></button>
+          <button role="tab" data-tab="rules">Rules <i id="badgeRules"></i></button>
+          <button role="tab" data-tab="more">More</button>
+        </nav>
+
+        <div class="tab" id="tab-route">
+          <div id="summary" class="summary"></div>
+          <div class="row">
+            <label>Altitude for all points (m above takeoff)
+              <input id="altAll" type="number" min="0" max="500" step="1" value="60" inputmode="decimal" />
+            </label>
+            <button id="suggestBtn" class="primary">Use lowest safe</button>
+          </div>
+          <p id="suggestNote" class="muted"></p>
+          <ol id="wplist"></ol>
+          <div id="pilotInfo" class="muted"></div>
+          <div class="row wrap">
+            <button id="reverseBtn">Reverse</button>
+            <button id="clearBtn">Clear route</button>
+            <button id="locateBtn">Pilot = my location</button>
+          </div>
+          <h3>Export &amp; share</h3>
+          <div class="row wrap">
+            <button id="shareBtn">Copy link</button>
+            <button id="kmlBtn">KML</button>
+            <button id="csvBtn">CSV</button>
+            <button id="litchiBtn">Litchi CSV</button>
+          </div>
+        </div>
+
+        <div class="tab" id="tab-profile" hidden>
+          <div class="chartwrap">
+            <canvas id="chart"></canvas>
+            <div id="tip" hidden></div>
+          </div>
+          <div class="chartkey">
+            <span><i style="background:#8d6e4f"></i>Ground</span>
+            <span><i style="background:#9aa3ad"></i>Buildings</span>
+            <span><i class="dash" style="border-color:#e8a33d"></i>Safety margin</span>
+            <span><i style="background:#1f7aec"></i>Flight</span>
+            <span><i style="background:#e53935"></i>Conflict</span>
+            <span><i class="dash" style="border-color:#b14bd1"></i>Legal ceiling</span>
+          </div>
+          <div class="row">
+            <label>Safety margin (m) <input id="margin" type="number" min="0" max="100" step="1" inputmode="decimal" /></label>
+            <label>Corridor half-width (m) <input id="corridor" type="number" min="0" max="60" step="1" inputmode="decimal" /></label>
+          </div>
+          <p id="profileNote" class="muted"></p>
+        </div>
+
+        <div class="tab" id="tab-hyper" hidden>
+          <div class="row">
+            <label>Speed (m/s) <input id="speed" type="number" min="0.1" max="15" step="0.1" inputmode="decimal" /></label>
+            <label>Photo interval (s) <input id="interval" type="number" min="0.5" max="60" step="0.5" inputmode="decimal" /></label>
+            <label>Output fps <input id="fps" type="number" min="1" max="120" step="1" inputmode="numeric" /></label>
+          </div>
+          <div class="row">
+            <label>Drone / battery <select id="drone"></select></label>
+            <label>Rated flight time (min) <input id="ratedMin" type="number" min="5" max="90" step="1" inputmode="numeric" /></label>
+          </div>
+          <dl id="hyperOut" class="stats"></dl>
+          <p class="muted">Battery check uses 70% of the rated time and adds climb/descent (3 m/s) and transit from/to the pilot (8 m/s).</p>
+        </div>
+
+        <div class="tab" id="tab-rules" hidden>
+          <ul id="rules"></ul>
+          <p class="disclaimer">Planning aid only. Always confirm with
+            <a href="https://www.navcanada.ca/en/flight-planning/drone-flight-planning.aspx" target="_blank" rel="noopener">NAV Drone</a>
+            and the <a href="https://nrc.canada.ca/en/drone-tool-2/" target="_blank" rel="noopener">NRC Drone Site Selection Tool</a> before flying.</p>
+        </div>
+
+        <div class="tab" id="tab-more" hidden>
+          <h3>Pilot &amp; rules</h3>
+          <div class="row">
+            <label>Certificate
+              <select id="cert"><option value="none">None</option><option value="basic">Basic</option><option value="advanced">Advanced</option></select>
+            </label>
+            <label class="check"><input id="micro" type="checkbox" /> Under 250 g</label>
+            <label>VLOS limit (m) <input id="vlos" type="number" min="100" max="5000" step="50" inputmode="numeric" /></label>
+          </div>
+          <h3>Wind &amp; sun</h3>
+          <div class="row">
+            <label>Date <input id="date" type="date" /></label>
+            <button id="wxBtn">Get forecast</button>
+          </div>
+          <div id="sun" class="stats"></div>
+          <div id="wx"></div>
+          <h3>About the data</h3>
+          <p class="muted">Buildings: City of Toronto 3D Massing 2026 (measured heights). Ground: City of Toronto 2023 LiDAR TIN (2.5 m), AWS Terrain Tiles outside the city.
+            Airports &amp; heliports: OurAirports (may miss some hospital helipads). Parks: City of Toronto Green Spaces.
+            Basemap © OpenFreeMap, © OpenStreetMap contributors. Search: Photon / OSM.</p>
+          <p class="disclaimer">Planning aid only. Always confirm with NAV Drone and the NRC Drone Site Selection Tool before flying.</p>
+        </div>
+      </section>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
